@@ -2,7 +2,7 @@
 
 ## 1.0.46
 
-- ...
+- Fixed #70 Chinese IME input in body pane (via PR#71 by @wangzhaohe)
 
 ## 1.0.45
 
