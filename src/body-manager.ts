@@ -134,6 +134,7 @@ export class BodyManager {
 
     private _correctScrollRAF: number | undefined;
     private _probingRect = false;
+    private _isComposing = false;
 
     private _bodyPane!: HTMLElement;
 
@@ -229,7 +230,27 @@ export class BodyManager {
             this._sentinel.contentEditable = "false";
             this._sentinel.textContent = SENTINEL_CHAR;
         }
+        // Never mutate the sentinel while an IME composition is in progress: the
+        // caret sits right before it, so re-appending would break the composition.
+        if (this._isComposing) {
+            return;
+        }
+        // Re-appending an existing last child still detaches and re-inserts it,
+        // which can flip the caret's affinity to upstream (drawn left of the char).
+        if (this._bodyPane.lastChild === this._sentinel) {
+            return;
+        }
+        // Remember the caret so it can be restored after re-appending the sentinel.
+        // collapse() resets the caret's affinity back to downstream (right of the
+        // just-committed char), fixing the IME single-char caret-misplacement bug.
+        const sel = window.getSelection();
+        const caret = (sel && sel.rangeCount > 0)
+            ? { node: sel.focusNode!, offset: sel.focusOffset }
+            : null;
         this._bodyPane.appendChild(this._sentinel);
+        if (caret && this._bodyPane.contains(caret.node)) {
+            sel!.collapse(caret.node, caret.offset);
+        }
     }
     //@+node:felix.20260322210629.1: *3* setChangeTextEditorSelectionCallback
     public setChangeTextEditorSelectionCallback(callback: (selection: Selection) => void) {
@@ -294,6 +315,9 @@ export class BodyManager {
     }
     //@+node:felix.20260322210607.1: *3* _correctCaretScroll
     private _correctCaretScroll(): void {
+        // Never mutate the DOM while an IME composition is in progress: the probe
+        // span below would break the composition and misplace the caret.
+        if (this._isComposing) return;
         const sel = window.getSelection();
         if (!sel || sel.rangeCount === 0) return;
         if (!this._bodyPane.contains(sel.focusNode)) return;
@@ -423,14 +447,62 @@ export class BodyManager {
         return { node: BODY_PANE, offset: BODY_PANE.childNodes.length };
     }
     //@+node:felix.20260322210506.1: *3* setEditorTouchedCallback
-    public setEditorTouchedCallback(callback: () => void) {
+    public setEditorTouchedCallback(callback: (isComposing: boolean) => void) {
         const BODY_PANE = this._bodyPane;
+
+        BODY_PANE.addEventListener('compositionstart', () => {
+            this._isComposing = true;
+            // Temporarily make the sentinel editable: with the caret right before a
+            // contenteditable=false element, Chromium places the composition text
+            // after it and fails to replace the raw code with the committed char
+            // (e.g. the Wubi 'v' stays as literal text). Making it editable lets the
+            // composition replace the sentinel's zero-width space normally.
+            // compositionend restores it.
+            if (this._sentinel) {
+                this._sentinel.removeAttribute('contenteditable');
+                // Also reveal the sentinel's text while composing: on an empty
+                // document or empty line the caret lands inside the sentinel, whose
+                // `color: transparent` would otherwise hide both the composition
+                // text and the caret. compositionend restores it.
+                this._sentinel.style.color = 'inherit';
+            }
+        });
+
+        BODY_PANE.addEventListener('compositionend', () => {
+            this._isComposing = false;
+            // Move any text committed into the sentinel back out before it, then
+            // restore the sentinel to its placeholder state.
+            if (this._sentinel) {
+                const content = this._sentinel.textContent ?? "";
+                const committed = content.split(SENTINEL_CHAR).join("");
+                this._sentinel.textContent = SENTINEL_CHAR;
+                this._sentinel.contentEditable = "false";
+                this._sentinel.style.color = '';  // restore `color: transparent` from CSS
+                if (committed) {
+                    const textNode = document.createTextNode(committed);
+                    this._bodyPane.insertBefore(textNode, this._sentinel);
+                    const sel = window.getSelection();
+                    if (sel) {
+                        const range = document.createRange();
+                        range.setStart(textNode, committed.length);
+                        range.collapse(true);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    }
+                }
+            }
+            // Save the final, already-committed text.
+            callback(false);
+        });
 
         BODY_PANE.addEventListener('input', (e) => {
             if (this._probingRect) return;
             this._lineStartsDirty = true;
-            this._ensureSentinel();
-            callback();
+            const isComposing = this._isComposing || (e as InputEvent).isComposing;
+            if (!isComposing) {
+                this._ensureSentinel();
+            }
+            callback(isComposing);
         });
 
         BODY_PANE.addEventListener('paste', (e) => {
