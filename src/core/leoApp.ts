@@ -158,7 +158,7 @@ export class IdleTimeManager {
     public start(): void {
         this.timer = g.IdleTime(
             this.on_idle.bind(this),
-            1000, // 500, // ! ORIGINAL INTERVAL IS 500 !
+            Constants.IDLE_TIME_DELAY,
             'IdleTimeManager.on_idle'
         );
         if (this.timer && this.timer.start) {
