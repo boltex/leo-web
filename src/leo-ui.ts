@@ -614,7 +614,6 @@ export class LeoUI extends NullGui {
     //@+node:felix.20260410223043.1: *4* _onDocumentChanged
     private _onDocumentChanged(p_isComposing: boolean): void {
 
-        const c = g.app.windowList[this.frameIndex].c;
         this._editorTouched = true; // To make sure to transfer content to Leo even if all undone
 
         // During IME composition only mark touched. Never save/re-render here:
@@ -622,9 +621,13 @@ export class LeoUI extends NullGui {
         // innerHTML mid-composition, committing the raw code as literal text and
         // losing the caret. compositionend runs the full save on the committed text.
         if (p_isComposing) {
+            if (this._bodyStatesTimer) {
+                clearTimeout(this._bodyStatesTimer); // Cancel any pending body state refresh during IME composition
+            }
             return;
         }
 
+        const c = g.app.windowList[this.frameIndex].c;
         const w_bodyText = workspace.body.getBody();
         const w_hasBody = !!w_bodyText.length;
         const w_iconChanged = (!c.p.isDirty() || (!!c.p.bodyString().length === !w_hasBody))
