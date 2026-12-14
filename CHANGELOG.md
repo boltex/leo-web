@@ -1,8 +1,13 @@
 # Change Log
 
+## 1.0.46
+
+- Fixed #70 Chinese IME input in body pane (via PR#71 by @wangzhaohe)
+- Fixed #68 High CPU usage from external file change polling (via PR#69 by @wangzhaohe)
+
 ## 1.0.45
 
-- ...
+- Added checks at startup and dialog to inform user if workspace folder is missing.
 
 ## 1.0.44
 
