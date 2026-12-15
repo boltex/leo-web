@@ -2,7 +2,7 @@
 
 ## 1.0.47
 
-- ...
+- Improved IME composition handling
 
 ## 1.0.46
 

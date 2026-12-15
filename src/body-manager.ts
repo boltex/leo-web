@@ -452,6 +452,11 @@ export class BodyManager {
 
         BODY_PANE.addEventListener('compositionstart', () => {
             this._isComposing = true;
+
+            // Callback to _onDocumentChanged with isComposing true only to clear _bodyStatesTimer so  
+            // any pending body state refresh is canceled during IME composition.
+            callback(true);
+
             // Temporarily make the sentinel editable: with the caret right before a
             // contenteditable=false element, Chromium places the composition text
             // after it and fails to replace the raw code with the committed char
