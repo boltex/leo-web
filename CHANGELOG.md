@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.0.47
+
+- Improved IME composition handling
+
 ## 1.0.46
 
 - Fixed #70 Chinese IME input in body pane (via PR#71 by @wangzhaohe)
