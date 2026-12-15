@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.0.48
+
+- ...
+
 ## 1.0.47
 
 - Improved IME composition handling
