@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.0.49
+
+- ...
+
 ## 1.0.48
 
 - fixed IME focus out body-pane (via PR#75 by @wangzhaohe)
