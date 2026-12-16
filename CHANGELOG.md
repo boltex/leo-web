@@ -2,7 +2,7 @@
 
 ## 1.0.48
 
-- ...
+- fixed IME focus out body-pane (via PR#75 by @wangzhaohe)
 
 ## 1.0.47
 
