@@ -477,7 +477,7 @@ export class BodyManager {
             this._isComposing = false;
             // Move any text committed into the sentinel back out before it, then
             // restore the sentinel to its placeholder state.
-            if (this._sentinel) {
+            if (this._sentinel && this._sentinel.parentElement === this._bodyPane) {
                 const content = this._sentinel.textContent ?? "";
                 const committed = content.split(SENTINEL_CHAR).join("");
                 this._sentinel.textContent = SENTINEL_CHAR;
