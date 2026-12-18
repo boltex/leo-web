@@ -387,6 +387,10 @@ export class LeoUI extends NullGui {
     public showLogPane(p_focus?: boolean): void {
         workspace.logPane.showTab('log', p_focus);
     }
+    //@+node:felix.20261215201138.2: *4* clearLog
+    public override clearLog(): void {
+        workspace.logPane.addToLogPane('', true); // Clear log pane
+    }
     //@+node:felix.20260409231826.1: *4* addLogPaneEntry
     public override addLogPaneEntry(p_message: string): void {
         if (this._leoLogPane) {

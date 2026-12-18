@@ -780,6 +780,12 @@ export class Commands {
         return g.app.gui.goAnywhere();
     }
 
+    //@+node:felix.20261215201138.3: *3* @cmd clearLog
+    @cmd('clear-log', 'Clear the log pane.')
+    public clearLog(): void {
+        g.app.gui.clearLog();
+    }
+
     //@+node:felix.20251214160339.455: *3* @cmd exportHTMLOutlineViewer
     @cmd('export-html-outline-viewer', 'Export the outline viewer as HTML.')
     public async exportHTMLOutlineViewer() {
