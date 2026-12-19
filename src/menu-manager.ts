@@ -249,6 +249,8 @@ export class MenuManager {
         for (const entry of entries) {
             const item = document.createElement("div");
             item.className = "menu-item";
+            // Let Vimium C recognize menu entries as clickable and generate hints reliably (same technique as outline nodes).
+            if (entry.label !== "-") item.setAttribute("role", "button");
 
             // Create label span
             const labelSpan = document.createElement("span");
