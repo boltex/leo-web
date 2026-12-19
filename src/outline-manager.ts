@@ -248,6 +248,8 @@ export class OutlineManager {
             const row = flatRows[i]!;
             const div = document.createElement("div");
             div.className = "node";
+            // Let Vimium C recognize nodes as clickable and generate hints reliably
+            div.setAttribute("role", "button");
 
             if (row.label) {
                 div.title = row.label;
