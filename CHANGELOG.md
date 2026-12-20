@@ -2,7 +2,9 @@
 
 ## 1.0.49
 
-- ...
+- Support Vimium C link hints for outline rows and menu entries (via PR#83 by @wangzhaohe)
+- Have read-only leoSettings show proper name in tab (via PR#82 by @wangzhaohe)
+- Made re-compilation quicker when developping by setting transpileOnly: true in webpack config. (via PR#80 by @wangzhaohe)
 
 ## 1.0.48
 
