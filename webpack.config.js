@@ -74,6 +74,7 @@ module.exports = (env, argv) => {
                     use: [
                         {
                             loader: "ts-loader",
+                            options: { transpileOnly: true },
                         },
                     ],
                 },
