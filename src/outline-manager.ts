@@ -250,6 +250,11 @@ export class OutlineManager {
             div.className = "node";
             // Let Vimium C recognize nodes as clickable and generate hints reliably
             div.setAttribute("role", "button");
+            // Vimium checks aria-hidden on the element itself, not on ancestors. Mirror the pane's
+            // state onto each node so rows rendered while a menu is open are excluded from hints too.
+            if (OUTLINE_PANE.getAttribute("aria-hidden") === "true") {
+                div.setAttribute("aria-hidden", "true");
+            }
 
             if (row.label) {
                 div.title = row.label;
