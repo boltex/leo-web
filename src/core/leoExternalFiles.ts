@@ -344,6 +344,10 @@ export class ExternalFilesController {
      */
     public async idle_check_leo_file(c: Commands): Promise<void> {
         const w_path = c.fileName();
+        // Built-in documents (e.g. leoSettings.leojs) have relative file names that are not real files on disk, so skip the external-change check.
+        if (!w_path.startsWith('/')) {
+            return;
+        }
         const w_hasChanged = await this.has_changed(w_path);
         if (!w_hasChanged) {
             return;

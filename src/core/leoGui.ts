@@ -312,6 +312,11 @@ export class LeoGui {
         // Shows and optionally puts focus on the log pane
         this.oops();
     }
+    //@+node:felix.20261215201138.1: *4* LeoGui.clearLog (Leo-Web)
+    public clearLog(): void {
+        // Clears the log pane. Overridden by LeoUI in leo-ui.ts.
+        this.oops();
+    }
     //@+node:felix.20251213133753.225: *4* LeoGui.get1Arg (Leo-Web)
     public get1Arg(
         options: any,
