@@ -140,7 +140,7 @@ export class CommanderHelpCommands {
         try {
             g.app.disable_redraw = true;
 
-            const c: Commands = g.app.newCommander('', g.app.gui);
+            const c: Commands = g.app.newCommander('leoSettings.leojs', g.app.gui);
 
             // ! LEO-WEB : SET c.openDirectory to the workspace URI
             // c.openDirectory = g.workspace.uri?.fsPath;
@@ -159,7 +159,7 @@ export class CommanderHelpCommands {
 
             let g_element;
             [ok, g_element] = w_fastRead.readWithJsonTree(
-                '',
+                'leoSettings.leojs',
                 g.toUnicode(readData)
             );
             if (ok) {
