@@ -249,6 +249,8 @@ export class MenuManager {
         for (const entry of entries) {
             const item = document.createElement("div");
             item.className = "menu-item";
+            // Let Vimium C recognize menu entries as clickable and generate hints reliably (same technique as outline nodes).
+            if (entry.label !== "-") item.setAttribute("role", "button");
 
             // Create label span
             const labelSpan = document.createElement("span");
@@ -505,6 +507,7 @@ export class MenuManager {
         targetSubmenu.classList.add("visible");
         item.classList.add("active");
         this.focusedMenuItem = null;
+        this.syncOutlineHintsForMenus();
     }
     //@+node:felix.20260410221050.1: *4* positionSubmenu
     public positionSubmenu(parentItem: HTMLDivElement, submenu: HTMLElement, level: number) {
@@ -547,6 +550,7 @@ export class MenuManager {
             item.classList.remove("sub-active")
         );
         this.focusedMenuItem = null;
+        this.syncOutlineHintsForMenus();
     }
     //@+node:felix.20260410221027.1: *4* focusMenuItem
     public focusMenuItem(item: HTMLDivElement | null) {
@@ -563,6 +567,30 @@ export class MenuManager {
             ancestor.classList.add("sub-active");
             ancestor = ancestor.parentElement?.closest(".submenu")?.parentElement?.closest(".menu-item");
         }
+    }
+    //@+node:felix.20261219201500.1: *4* syncOutlineHintsForMenus
+    /**
+     * Hide outline nodes from Vimium C link hints while a dropdown submenu is open, so hints
+     * on the rows behind the menu don't clutter the screen. Vimium skips elements under
+     * aria-hidden="true". State is derived from the DOM, so this is idempotent.
+     */
+    public syncOutlineHintsForMenus(): void {
+        const pane = workspace.layout.OUTLINE_PANE;
+        const menuOpen = !!document.querySelector('.submenu.visible');
+        // Vimium checks aria-hidden on the element itself (not ancestors), so tag each row node.
+        // The pane flag is the state signal that renderTree mirrors onto newly rendered rows.
+        if (menuOpen) {
+            pane.setAttribute('aria-hidden', 'true');
+        } else {
+            pane.removeAttribute('aria-hidden');
+        }
+        pane.querySelectorAll('.node').forEach(node => {
+            if (menuOpen) {
+                node.setAttribute('aria-hidden', 'true');
+            } else {
+                node.removeAttribute('aria-hidden');
+            }
+        });
     }
     //@+node:felix.20260410221009.1: *4* closeMenusEvent
     public closeMenusEvent(e: MouseEvent) {
