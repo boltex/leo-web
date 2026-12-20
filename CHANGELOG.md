@@ -1,5 +1,9 @@
 # Change Log
 
+## 1.0.50
+
+- ...
+
 ## 1.0.49
 
 - Support Vimium C link hints for outline rows and menu entries (via PR#83 by @wangzhaohe)
