@@ -12,6 +12,8 @@ import { new_cmd_decorator } from '../core/decorators';
 import { BaseEditCommandsClass } from './baseCommands';
 import { Commands } from '../core/leoCommands';
 import { Position, VNode } from '../core/leoNodes';
+import * as leoGit from '../core/leoGit';
+import { FastRead } from '../core/leoFileCommands';
 
 //@-<< editFileCommands imports & annotations >>
 
@@ -340,6 +342,16 @@ export class EditFileCommandsClass extends BaseEditCommandsClass {
             return;
         }
         new ConvertAtRoot().convert_file(c);
+    }
+    //@+node:felix.20261222110000.8: *3* efc.gitDiff (gd & git-diff)
+    @cmd('git-diff', 'Produce a Leonine git diff.')
+    @cmd('gd', 'Produce a Leonine git diff.')
+    public async gitDiff(): Promise<void> {
+        const c = this.c;
+        if (!c) {
+            return;
+        }
+        await new GitDiffController(c).git_diff('HEAD');
     }
     //@+node:felix.20251214160853.405: *3* efc.clean-at-clean commands
     //@+node:felix.20251214160853.406: *4* efc.cleanAtCleanFiles
@@ -873,6 +885,461 @@ export class EditFileCommandsClass extends BaseEditCommandsClass {
         p.h = '@edit' + p.h.substring(5);
         await c.refreshFromDisk(p);
         c.bodyWantsFocus();
+    }
+    //@-others
+}
+//@+node:felix.20261222110000.9: ** class GitDiffController
+/**
+ * A class to do git diffs.
+ *
+ * Ported from leo-editor's GitDiffController. The git primitives live in
+ * leoGit.ts (backed by isomorphic-git); the outline-comparison logic reuses
+ * the same primitives as CompareLeoOutlines.
+ */
+class GitDiffController {
+    public c: Commands;
+    public diff_leo_files = true;
+    public file_node: Position | undefined;
+    public root: Position | undefined;
+
+    constructor(c: Commands) {
+        this.c = c;
+        this.reloadSettings();
+    }
+
+    //@+others
+    //@+node:felix.20261222110000.10: *3* gdc.reloadSettings
+    public reloadSettings(): void {
+        const config = this.c.config;
+        this.diff_leo_files = config.getBool('diff-leo-files', true);
+    }
+    //@+node:felix.20261222110000.11: *3* gdc.git_diff
+    public async git_diff(rev1 = 'HEAD', rev2 = ''): Promise<void> {
+        if (!(await this.get_parent_of_git_directory())) {
+            return;
+        }
+        // Diff the given revs.
+        if (await this.diff_revs(rev1, rev2)) {
+            return;
+        }
+        // Go back at most 5 commits. leo-editor walks the reflog here; the
+        // browser has no reflog, so walk first-parent ancestors instead.
+        let n1 = 1;
+        let n2 = 0;
+        while (n1 <= 5) {
+            const ok = await this.diff_revs(`HEAD~${n1}`, `HEAD~${n2}`);
+            if (ok) {
+                return;
+            }
+            n1 += 1;
+            n2 += 1;
+        }
+        g.es_print('no changed readable files from HEAD~1..HEAD~5');
+    }
+    //@+node:felix.20261222110000.12: *3* gdc.diff_revs
+    public async diff_revs(rev1: string, rev2: string): Promise<boolean> {
+        const c = this.c;
+        const u = c.undoer;
+        const files = await this.get_files(rev1, rev2);
+        if (!files.length) {
+            return false;
+        }
+        c.selectPosition(c.lastTopLevel());
+        const undoType = 'git-diff-revs';
+        const undoData = u.beforeInsertNode(c.p);
+        this.root = await this.create_root(rev1, rev2);
+        for (const fn of files) {
+            await this.diff_file(fn, rev1, rev2);
+        }
+        u.afterInsertNode(this.root, undoType, undoData);
+        this.finish();
+        return true;
+    }
+    //@+node:felix.20261222110000.13: *3* gdc.get_files
+    public async get_files(rev1: string, rev2: string): Promise<string[]> {
+        if (!(await this.get_parent_of_git_directory())) {
+            return [];
+        }
+        return leoGit.getChangedFiles(rev1, rev2);
+    }
+    //@+node:felix.20261222110000.14: *3* gdc.create_root
+    public async create_root(rev1: string, rev2: string): Promise<Position> {
+        const c = this.c;
+        const r1 = rev1 || '';
+        const r2 = rev2 || '';
+        const p = c.lastTopLevel().insertAfter();
+        p.h = `git diff ${r1} ${r2}`;
+        p.b = '@ignore\n@nosearch\n';
+        if (r1 && r2) {
+            p.b += `${r1}=${await this.get_revno(r1)}\n${r2}=${await this.get_revno(r2)}`;
+        } else {
+            p.b += `${r1}=${await this.get_revno(r1)}`;
+        }
+        return p;
+    }
+    //@+node:felix.20261222110000.15: *3* gdc.get_revno
+    public async get_revno(revspec: string): Promise<string> {
+        return leoGit.getRevno(revspec);
+    }
+    //@+node:felix.20261222110000.16: *3* gdc.diff_file
+    public async diff_file(fn: string, rev1 = 'HEAD', rev2 = ''): Promise<void> {
+        const c = this.c;
+        const directory = await this.get_parent_of_git_directory();
+        if (!directory) {
+            return;
+        }
+        // Honor @bool diff-leo-files.
+        if ((fn.endsWith('.leo') || fn.endsWith('.leojs')) && !this.diff_leo_files) {
+            return;
+        }
+        const s1 = await this.get_file_from_rev(rev1, fn);
+        const s2 = await this.get_file_from_rev(rev2, fn);
+        const lines1 = g.splitLines(s1);
+        const lines2 = g.splitLines(s2);
+        const diff_list = difflib.unifiedDiff(lines1, lines2, {
+            fromfile: rev1 || 'uncommitted',
+            tofile: rev2 || 'uncommitted',
+        });
+        diff_list.unshift('@ignore\n@nosearch\n@language patch\n');
+        this.file_node = this.create_file_node(diff_list, fn);
+        // The file node will contain the entire added/deleted file.
+        if (!s1) {
+            this.file_node.h = `Added: ${this.file_node.h}`;
+            return;
+        }
+        if (!s2) {
+            this.file_node.h = `Deleted: ${this.file_node.h}`;
+            return;
+        }
+        // Finish.
+        const w_path = g.finalize_join(directory, fn);
+        let c1: Commands | undefined;
+        let c2: Commands | undefined;
+        if (fn.endsWith('.leo') || fn.endsWith('.leojs')) {
+            c1 = await this.make_leo_outline(fn, s1, rev1);
+            c2 = await this.make_leo_outline(fn, s2, rev2);
+        } else {
+            const root = this.find_file(fn);
+            if (await c.looksLikeDerivedFile(w_path)) {
+                c1 = await this.make_at_file_outline(fn, s1, rev1);
+                c2 = await this.make_at_file_outline(fn, s2, rev2);
+            } else if (root) {
+                c1 = await this.make_at_clean_outline(fn, root, s1, rev1);
+                c2 = await this.make_at_clean_outline(fn, root, s2, rev2);
+            }
+        }
+        if (c1 && c2) {
+            await this.make_diff_outlines(c1, c2, fn, rev1, rev2);
+            this.file_node.b = `${this.file_node.b.trimEnd()}\n@language ${c2.target_language}\n`;
+        }
+    }
+    //@+node:felix.20261222110000.17: *3* gdc.get_file_from_rev
+    public async get_file_from_rev(rev: string, fn: string): Promise<string> {
+        const directory = await this.get_parent_of_git_directory();
+        if (!directory) {
+            return '';
+        }
+        return leoGit.readFileAtRev(rev, fn);
+    }
+    //@+node:felix.20261222110000.18: *3* gdc.find_file
+    public find_file(fn: string): Position | undefined {
+        const c = this.c;
+        const base = g.os_path_basename(fn);
+        for (const p of c.all_unique_positions()) {
+            if (p.isAnyAtFileNode()) {
+                const fn2 = p.anyAtFileNodeName();
+                if (fn2.endsWith(base)) {
+                    return p;
+                }
+            }
+        }
+        return undefined;
+    }
+    //@+node:felix.20261222110000.19: *3* gdc.find_gnx
+    public find_gnx(c: Commands, gnx: string): Position | undefined {
+        for (const p of c.all_unique_positions()) {
+            if (p.v.fileIndex === gnx) {
+                return p;
+            }
+        }
+        return undefined;
+    }
+    //@+node:felix.20261222110000.20: *3* gdc.finish
+    public finish(): void {
+        const c = this.c;
+        if (c.checkOutlineXML(true)) {
+            // All is well.
+            c.selectPosition(this.root!);
+            this.root!.expand();
+            c.redraw(this.root);
+        } else {
+            // Writing the outline would create an invalid outline.
+            g.es_print('Deleting the diff. It would create an invalid outline!');
+            c.selectPosition(this.root!);
+            c.deleteOutline();
+            const last = c.lastTopLevel();
+            c.redraw(last);
+            // Re-validate.
+            if (!c.checkOutlineXML(false)) {
+                g.es_print('The outline is *still* invalid!');
+                g.es_print('Do not save the outline!');
+            }
+        }
+        c.treeWantsFocusNow();
+    }
+    //@+node:felix.20261222110000.21: *3* gdc.get_parent_of_git_directory
+    public async get_parent_of_git_directory(): Promise<string> {
+        return leoGit.findGitDir();
+    }
+    //@+node:felix.20261222110000.22: *3* gdc.create_file_node
+    public create_file_node(diff_list: string[], fn: string): Position {
+        const p = this.root!.insertAsLastChild();
+        p.h = 'diff: ' + fn.trim();
+        p.b = diff_list.join('');
+        return p;
+    }
+    //@+node:felix.20261222110000.23: *3* gdc.make_diff_outlines
+    public async make_diff_outlines(
+        c1: Commands,
+        c2: Commands,
+        fn: string,
+        rev1: string,
+        rev2: string
+    ): Promise<void> {
+        const branch = await leoGit.getBranchName();
+        const [added, deleted, changed] = this.compute_dicts(c1, c2);
+        const table: [{ [key: string]: VNode | [VNode, VNode] }, string][] = [
+            [added, 'Added'],
+            [deleted, 'Deleted'],
+            [changed, 'Changed'],
+        ];
+        for (const [d, kind] of table) {
+            this.create_compare_node(branch, c1, c2, d, kind, rev1, rev2);
+        }
+    }
+    //@+node:felix.20261222110000.24: *3* gdc.compute_dicts
+    public compute_dicts(
+        c1: Commands,
+        c2: Commands
+    ): [
+        { [key: string]: VNode },
+        { [key: string]: VNode },
+        { [key: string]: [VNode, VNode] }
+    ] {
+        // Special case the root: only compare the body text.
+        const root1 = c1.rootPosition()!.v;
+        const root2 = c2.rootPosition()!.v;
+        root1.h = root2.h;
+        const d1: { [key: string]: VNode } = {};
+        for (const v of c1.all_unique_nodes()) {
+            d1[v.fileIndex] = v;
+        }
+        const d2: { [key: string]: VNode } = {};
+        for (const v of c2.all_unique_nodes()) {
+            d2[v.fileIndex] = v;
+        }
+        const added: { [key: string]: VNode } = {};
+        for (const key in d2) {
+            if (!d1[key]) {
+                added[key] = d2[key]!;
+            }
+        }
+        const deleted: { [key: string]: VNode } = {};
+        for (const key in d1) {
+            if (!d2[key]) {
+                deleted[key] = d1[key]!;
+            }
+        }
+        // Remove the root from the added and deleted dicts.
+        if (root2.fileIndex in added) {
+            delete added[root2.fileIndex];
+        }
+        if (root1.fileIndex in deleted) {
+            delete deleted[root1.fileIndex];
+        }
+        const changed: { [key: string]: [VNode, VNode] } = {};
+        for (const key in d1) {
+            if (key in d2) {
+                const v1 = d1[key]!;
+                const v2 = d2[key]!;
+                if (v1.h !== v2.h || v1.b !== v2.b) {
+                    changed[key] = [v1, v2];
+                }
+            }
+        }
+        return [added, deleted, changed];
+    }
+    //@+node:felix.20261222110000.25: *3* gdc.create_compare_node
+    public create_compare_node(
+        branch: string,
+        c1: Commands,
+        c2: Commands,
+        d: { [key: string]: VNode | [VNode, VNode] },
+        kind: string,
+        rev1: string,
+        rev2: string
+    ): void {
+        if (!d || !Object.keys(d).length) {
+            return;
+        }
+        // Clone nodes only if they are in the current branch.
+        // This logic isn't always correct, but it will do for now.
+        const branches_match =
+            branch === rev2 ||
+            rev2 === 'HEAD' ||
+            (rev1 === 'HEAD' && rev2 === '');
+        const parent = this.file_node!.insertAsLastChild();
+        parent.setHeadString(`diff: ${kind}`);
+        for (const key in d) {
+            if (kind.toLowerCase() === 'changed') {
+                const [v1, v2] = d[key] as [VNode, VNode];
+                // Organizer node: contains diff
+                const organizer = parent.insertAsLastChild();
+                organizer.h = `diff: ${v2.h}`;
+                const p_in_c = this.find_gnx(this.c, v1.fileIndex);
+                let body = difflib.unifiedDiff(
+                    g.splitLines(v1.b),
+                    g.splitLines(v2.b),
+                    {
+                        fromfile: rev1 || 'uncommitted',
+                        tofile: rev2 || 'uncommitted',
+                    }
+                );
+                if (body.join('').trim()) {
+                    body.unshift('@ignore\n@nosearch\n@language patch\n');
+                    const language = p_in_c
+                        ? c2.getLanguage(p_in_c)
+                        : c2.target_language;
+                    body.push(`@language ${language}\n`);
+                } else {
+                    body = ['Only headline has changed'];
+                }
+                organizer.b = body.join('');
+                // Node 2: Old node
+                const p2 = organizer.insertAsLastChild();
+                p2.h = 'Old:' + v1.h;
+                p2.b = v1.b;
+                // Node 3: New node
+                // Make a clone, if possible.
+                if (p_in_c && branches_match) {
+                    const p3 = p_in_c.clone();
+                    p3.moveToLastChildOf(organizer);
+                } else {
+                    const p3 = organizer.insertAsLastChild();
+                    p3.h = 'New:' + v2.h;
+                    p3.b = v2.b;
+                }
+            } else if (kind.toLowerCase() === 'added') {
+                const v = d[key] as VNode;
+                if (v) {
+                    // Make a clone, if possible.
+                    const new_p = this.find_gnx(this.c, v.fileIndex);
+                    if (new_p) {
+                        const p = new_p.clone();
+                        p.moveToLastChildOf(parent);
+                        // Do not change p.b.
+                    } else {
+                        const p = parent.insertAsLastChild();
+                        p.h = v.h;
+                        p.b = v.b;
+                    }
+                }
+            } else {
+                // deleted
+                const v = d[key] as VNode;
+                if (v) {
+                    const p = parent.insertAsLastChild();
+                    p.h = v.h;
+                    p.b = v.b;
+                }
+            }
+        }
+    }
+    //@+node:felix.20261222110000.26: *3* gdc.make_leo_outline
+    public async make_leo_outline(
+        fn: string,
+        s: string,
+        rev: string
+    ): Promise<Commands | undefined> {
+        // Create a hidden temp outline from the .leo/.leojs contents in s.
+        const hidden_c = g.app.newCommander(fn, g.app.nullGui);
+        hidden_c.frame.createFirstTreeNode();
+        const fastRead = new FastRead(hidden_c, hidden_c.fileCommands.gnxDict);
+        const v = fn.endsWith('.leojs')
+            ? await fastRead.readJsonFile(s, fn)
+            : await fastRead.readFile(s, fn);
+        if (v) {
+            hidden_c.hiddenRootNode = v;
+            return hidden_c;
+        }
+        return undefined;
+    }
+    //@+node:felix.20261222110000.27: *3* gdc.make_at_file_outline
+    public async make_at_file_outline(
+        fn: string,
+        s: string,
+        rev: string
+    ): Promise<Commands | undefined> {
+        // Create a hidden temp outline from a derived file's contents.
+        const hidden_c = g.app.newCommander(fn, g.app.nullGui);
+        const at = hidden_c.atFileCommands;
+        hidden_c.frame.createFirstTreeNode();
+        const root = hidden_c.rootPosition();
+        if (!root) {
+            return undefined;
+        }
+        root.h = rev ? `${fn}:${rev}` : fn;
+        at.initReadIvars(root, fn);
+        if (at.errors > 0) {
+            return undefined;
+        }
+        at.fast_read_into_root(hidden_c, s, {}, fn, root);
+        return hidden_c;
+    }
+    //@+node:felix.20261222110000.28: *3* gdc.make_at_clean_outline
+    public async make_at_clean_outline(
+        fn: string,
+        root: Position,
+        s: string,
+        rev: string
+    ): Promise<Commands | undefined> {
+        // A specialized version of readOneAtCleanNode: create a hidden outline
+        // from lines without sentinels, propagating changed lines from the
+        // existing @<file> node.
+        const hidden_c = g.app.newCommander(fn, g.app.nullGui);
+        const at = hidden_c.atFileCommands;
+        const x = hidden_c.shadowController;
+        hidden_c.frame.createFirstTreeNode();
+        const hidden_root = hidden_c.rootPosition();
+        if (!hidden_root) {
+            return undefined;
+        }
+        // Copy root to hidden root, including gnxs.
+        root.copyTreeFromSelfTo(hidden_root, true);
+        hidden_root.h = rev ? `${fn}:${rev}` : fn;
+        at.initReadIvars(hidden_root, fn);
+        at.initSentinelComments(hidden_root);
+        const new_public_lines = g.splitLines(s);
+        const old_private_lines = await at.write_at_clean_sentinels(hidden_root);
+        const marker = x.markerFromFileLines(old_private_lines, fn);
+        const [old_public_lines] = x.separate_sentinels(old_private_lines, marker);
+        if (old_public_lines && old_public_lines.length) {
+            // The old lines might not exist.
+            const new_private_lines = x.propagate_changed_lines(
+                new_public_lines,
+                old_private_lines,
+                marker,
+                hidden_root
+            );
+            at.fast_read_into_root(
+                hidden_c,
+                new_private_lines.join(''),
+                {},
+                fn,
+                hidden_root
+            );
+        }
+        return hidden_c;
     }
     //@-others
 }
