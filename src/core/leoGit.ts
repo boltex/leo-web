@@ -216,7 +216,7 @@ function logGitError(context: string, e: unknown): void {
  * this handles the `HEAD~n` form used by the git-diff reflog fallback by
  * walking first parents. Returns '' if the revspec cannot be resolved.
  */
-async function resolveOid(revspec: string): Promise<string> {
+export async function resolveOid(revspec: string): Promise<string> {
     if (/^[0-9a-f]{40}$/.test(revspec)) {
         return revspec;
     }

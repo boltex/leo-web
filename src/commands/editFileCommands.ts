@@ -353,6 +353,16 @@ export class EditFileCommandsClass extends BaseEditCommandsClass {
         }
         await new GitDiffController(c).git_diff('HEAD');
     }
+    //@+node:felix.20261228220000.1: *3* efc.gitDiffPR (git-diff-pr & git-diff-pull-request)
+    @cmd('git-diff-pr', 'Produce a Leonine diff of a pull request.')
+    @cmd('git-diff-pull-request', 'Produce a Leonine diff of a pull request.')
+    public async gitDiffPullRequest(): Promise<void> {
+        const c = this.c;
+        if (!c) {
+            return;
+        }
+        await new GitDiffController(c).diff_pull_request();
+    }
     //@+node:felix.20251214160853.405: *3* efc.clean-at-clean commands
     //@+node:felix.20251214160853.406: *4* efc.cleanAtCleanFiles
     @cmd('clean-at-clean-files', 'Adjust whitespace in all @clean files.')
@@ -935,6 +945,27 @@ class GitDiffController {
             n2 += 1;
         }
         g.es_print('no changed readable files from HEAD~1..HEAD~5');
+    }
+    //@+node:felix.20261228220000.2: *3* gdc.diff_pull_request
+    /**
+     * Diff the base branch against HEAD, as a pull request would.
+     * The base branch comes from @string git-diff-base-branch, or the first
+     * existing ref among devel, main, master.
+     */
+    public async diff_pull_request(): Promise<void> {
+        if (!(await this.get_parent_of_git_directory())) {
+            return;
+        }
+        const configured = (this.c.config.getString('git-diff-base-branch') || '').trim();
+        const refs = configured ? [configured] : ['devel', 'main', 'master'];
+        for (const ref of refs) {
+            const oid = await leoGit.resolveOid(ref);
+            if (oid) {
+                await this.diff_revs(oid, 'HEAD');
+                return;
+            }
+        }
+        g.es_print(`FAIL: no base branch found (${refs.join(', ')})`);
     }
     //@+node:felix.20261222110000.12: *3* gdc.diff_revs
     public async diff_revs(rev1: string, rev2: string): Promise<boolean> {
