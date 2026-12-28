@@ -146,7 +146,7 @@ function makeGitFs() {
         promises: {
             // Return a string for utf8 reads (refs, .gitignore, ...) and
             // Uint8Array otherwise. isomorphic-git passes the encoding either
-            // as a plain string ('utf8') or as an options object.
+            // as a plain string ('utf8') or as an options object ({ encoding: 'utf8' }).
             readFile: async (p: string, options?: any) => {
                 let bytes;
                 try {
