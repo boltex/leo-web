@@ -200,6 +200,10 @@
               "vh": "@file src/core/leoFileCommands.ts"
             },
             {
+              "gnx": "felix.20261222110000.1",
+              "vh": "@file src/core/leoGit.ts"
+            },
+            {
               "gnx": "felix.20251207215313.1",
               "vh": "@file src/core/leoGlobals.ts"
             },
