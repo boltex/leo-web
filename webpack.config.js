@@ -82,7 +82,7 @@ module.exports = (env, argv) => {
         },
         plugins: [
             new webpack.ProvidePlugin({
-                process: "process/browser", // provide a shim for the global `process` variable
+                process: require.resolve("process/browser"), // provide a shim for the global `process` variable
                 Buffer: ['buffer', 'Buffer'],
                 // "process.hrtime": "browser-process-hrtime" // * 'hrtime' part of process only overriden in extension.ts
             }),
